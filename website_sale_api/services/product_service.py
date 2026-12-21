@@ -162,7 +162,8 @@ class ProductService(PaginationService):
         return ProductVariantData(
             id=variant.id,
             name=variant.display_name,
-            description=variant.description_ecommerce, allow_out_of_stock_order=variant.allow_out_of_stock_order,
+            description=variant.description_ecommerce,
+            allow_out_of_stock_order=variant.allow_out_of_stock_order,
             price=variant.list_price,
             sale_price=pricelist_info["price"],
             discount_amount=pricelist_info["discount_amount"],
