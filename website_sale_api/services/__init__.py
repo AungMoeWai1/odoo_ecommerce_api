@@ -15,6 +15,7 @@ from . import (
     order_service,
     pagination_service,
     payment_method_service,
+    points_service,#<------
     product_service,
     product_variant_service,
     profile_service,

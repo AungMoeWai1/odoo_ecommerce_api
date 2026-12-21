@@ -16,6 +16,7 @@ from . import (
     product_schema,
     profile_schema,
     promotion_schema,
+    point_schema,
     review_schema,
     ribbon_schema,
     shipping_status_schema,
