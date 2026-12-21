@@ -6,7 +6,6 @@ from datetime import datetime
 
 from odoo.exceptions import ValidationError
 from odoo.http import request
-
 from .base_service import BaseService
 
 
@@ -34,6 +33,7 @@ class AuthService(BaseService):
             auth = self._authenticate(data["login"], data["password"])
             self.update_mobile_token(data, auth["uid"])
             return {"uid": auth["uid"], "login": data["login"]}
+
         except Exception as ex:
             return ex
 

@@ -12,6 +12,7 @@ from ..schemas.order_schema import (
     OrderDataResponse,
     OrderDetailData,
     OrderLineData,
+    LoyaltyData,
 )
 from .pagination_service import PaginationService
 
@@ -77,6 +78,7 @@ class OrderService(PaginationService):
             customer_id=order.partner_id.id,
             billing_address_id=order.partner_invoice_id.id,
             shipping_address_id=order.partner_shipping_id.id,
+            loyalty=self._get_order_loyalty(order),
             line=self.getorderline(order)
         )
 
@@ -119,4 +121,28 @@ class OrderService(PaginationService):
             shipping_status_value=shipping_map.get(order["shipping_status"], ""),
             total=order["amount_total"],
             item_count=len(order["order_line"]),
+        )
+
+    def _get_order_loyalty(self, order):
+        """Get loyalty points issued and used for an order."""
+
+        histories = self.env["loyalty.history"].sudo().search([
+            ("order_model", "=", "sale.order"),
+            ("order_id", "=", order.id),
+            ("card_id.partner_id", "=", order.partner_id.id),
+            ("card_id.program_id.program_type", "=", "loyalty"),
+        ])
+
+        points_issued = sum(histories.mapped("issued"))
+        points_used = sum(histories.mapped("used"))
+
+        unit = (
+                histories[:1].card_id.point_name
+                or "Loyalty point(s)"
+        )
+
+        return LoyaltyData(
+            points_issued=points_issued,
+            points_used=points_used,
+            unit=unit,
         )
