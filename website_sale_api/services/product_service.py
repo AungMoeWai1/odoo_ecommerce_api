@@ -4,10 +4,8 @@
 from typing import Any, Dict, List
 
 from odoo import fields
-from odoo.tools import html2plaintext
-
-from ..schemas.product_schema import ProductData, ProductResponse, ProductVariantData
 from .pagination_service import PaginationService
+from ..schemas.product_schema import ProductData, ProductResponse, ProductVariantData
 
 
 class ProductService(PaginationService):
@@ -164,8 +162,7 @@ class ProductService(PaginationService):
         return ProductVariantData(
             id=variant.id,
             name=variant.display_name,
-            description=html2plaintext(variant.description_ecommerce),
-            allow_out_of_stock_order=variant.allow_out_of_stock_order,
+            description=variant.description_ecommerce, allow_out_of_stock_order=variant.allow_out_of_stock_order,
             price=variant.list_price,
             sale_price=pricelist_info["price"],
             discount_amount=pricelist_info["discount_amount"],
