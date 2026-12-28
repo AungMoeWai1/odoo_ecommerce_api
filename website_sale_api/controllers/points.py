@@ -32,30 +32,14 @@ class PointsController(BaseAPI):
         try:
             user = request.authenticated_user
 
-            result = PointsService().get_point_balance(
+            result = PointsService().get_customer_point_balance(
                 user=user
             )
 
-            return request.make_json_response({
-                "success": True,
-                "message": "OK",
-                "data": result,
-            }, status=200)
+            return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
-            return request.make_json_response({
-                "success": False,
-                "message": str(e),
-                "data": {},
-            }, status=400)
-
-        except Exception:
-            return request.make_json_response({
-                "success": False,
-                "message": "Internal server error",
-                "data": {},
-            }, status=500)
-
+            return self._error(message=str(e), code=400)
     @http.route(
         "/api/points/available_rewards",
         methods=["GET"],
@@ -65,47 +49,20 @@ class PointsController(BaseAPI):
     )
     @ApiKeyService.api_key_required()
     @JWTService.jwt_required()
-    def get_points(self):
+    def get_available_rewards(self):
         """Get points and rewards for a draft sale order."""
 
         try:
             user = request.authenticated_user
 
-            order_id = request.httprequest.args.get(
-                "order_id", type=int
+            result = PointsService().get_order_available_rewards(
+                user=user
             )
 
-            if not order_id:
-                raise ValidationError(
-                    "Valid order_id is required."
-                )
-
-            result = PointsService().get_points(
-                user=user,
-                order_id=order_id,
-            )
-
-            return request.make_json_response({
-                "success": True,
-                "message": "OK",
-                "data": result,
-            }, status=200)
+            return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
-            return request.make_json_response({
-                "success": False,
-                "message": str(e),
-                "data": {},
-            }, status=400)
-
-        except Exception:
-            _logger.exception("Failed to get points")
-
-            return request.make_json_response({
-                "success": False,
-                "message": "Internal server error",
-                "data": {},
-            }, status=500)
+            return self._error(message=str(e), code=400)
 
     @http.route(
         "/api/rewards",
@@ -116,7 +73,7 @@ class PointsController(BaseAPI):
     )
     @ApiKeyService.api_key_required()
     @JWTService.jwt_required()
-    def use_points(self):
+    def apply_reward(self):
         """Apply a loyalty reward to the customer's current cart."""
 
         try:
@@ -130,46 +87,18 @@ class PointsController(BaseAPI):
             except (ValueError, TypeError):
                 raise ValidationError("Invalid JSON request body.")
 
-            if not isinstance(payload, dict):
-                raise ValidationError("JSON body must be an object.")
-
             reward_id = payload.get("reward_id")
 
-            try:
-                reward_id = int(reward_id)
-            except (ValueError, TypeError):
-                raise ValidationError("Valid reward_id is required.")
-
-            if reward_id <= 0:
-                raise ValidationError("Valid reward_id is required.")
-
             # Call service
-            result = PointsService().use_points(
+            result = PointsService().apply_loyalty_reward(
                 user=user,
                 reward_id=reward_id,
             )
 
-            return request.make_json_response({
-                "success": True,
-                "message": "Reward applied",
-                "data": result,
-            }, status=200)
+            return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
-            return request.make_json_response({
-                "success": False,
-                "message": str(e),
-                "data": {},
-            }, status=400)
-
-        except Exception:
-            _logger.exception("Failed to apply loyalty reward")
-
-            return request.make_json_response({
-                "success": False,
-                "message": "Internal server error",
-                "data": {},
-            }, status=500)
+            return self._error(message=str(e), code=400)
 
     @http.route(
         "/api/rewards/<int:line_id>",
@@ -180,38 +109,22 @@ class PointsController(BaseAPI):
     )
     @ApiKeyService.api_key_required()
     @JWTService.jwt_required()
-    def remove_points(self, line_id):
+    def remove_reward_line(self, line_id):
         """Remove an applied loyalty reward from the cart."""
 
         try:
             user = request.authenticated_user
 
-            result = PointsService().remove_points(
+            result = PointsService().remove_applied_reward_line(
                 user=user,
                 line_id=line_id,
             )
 
-            return request.make_json_response({
-                "success": True,
-                "message": "Reward removed",
-                "data": result,
-            }, status=200)
+            return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
-            return request.make_json_response({
-                "success": False,
-                "message": str(e),
-                "data": {},
-            }, status=400)
+            return self._error(message=str(e), code=400)
 
-        except Exception:
-            _logger.exception("Failed to remove loyalty reward")
-
-            return request.make_json_response({
-                "success": False,
-                "message": "Internal server error",
-                "data": {},
-            }, status=500)
 
     @http.route(
         "/api/points/history",
@@ -229,32 +142,16 @@ class PointsController(BaseAPI):
             user = request.authenticated_user
             params = request.httprequest.args
 
-            result = PointsService().get_points_history(
+            result = PointsService().get_customer_point_history(
                 user=user,
-                page=params.get("page", "1"),
-                limit=params.get("limit", "20"),
-                sort_by=params.get("sort_by", "date"),
-                sort_order=params.get("sort_order", "desc"),
+                **{
+                    "page": params.get("page", 1),
+                    "size": params.get("limit", 20),
+                    "sort": params.get("sort", "create_date desc"),
+                }
             )
 
-            return request.make_json_response({
-                "success": True,
-                "message": "OK",
-                "data": result,
-            }, status=200)
+            return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
-            return request.make_json_response({
-                "success": False,
-                "message": str(e),
-                "data": {},
-            }, status=400)
-
-        except Exception:
-            _logger.exception("Failed to get loyalty point history")
-
-            return request.make_json_response({
-                "success": False,
-                "message": "Internal server error",
-                "data": {},
-            }, status=500)
+            return self._error(message=str(e), code=400)

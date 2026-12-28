@@ -5,7 +5,6 @@ from dataclasses import asdict
 from odoo import fields
 from odoo.exceptions import ValidationError
 from odoo.osv import expression
-from .base_service import BaseService
 from ..schemas.point_schema import (
     PointBalanceData,
     AvailableRewardData,
@@ -18,19 +17,15 @@ from ..schemas.point_schema import (
     PointHistoryPaginationData,
     PointHistoryData,
 )
+from ..services.pagination_service import PaginationService
 
 
-class PointsService(BaseService):
+class PointsService(PaginationService):
     """Service for customer loyalty points."""
 
     def __init__(self, env=None):
         super().__init__(env)
         self.model_name = "loyalty.card"
-
-    @staticmethod
-    def _validate_customer(user):
-        if not user or not user.partner_id:
-            raise ValidationError("Customer not found.")
 
     @staticmethod
     def _card_domain(user):
@@ -40,12 +35,6 @@ class PointsService(BaseService):
             ("program_id.active", "=", True),
             ("active", "=", True),
         ]
-
-    def _get_current_cart(self, user):
-        order = self._get_sale_order(self._get_current_website().id, user)
-        if not order:
-            raise ValidationError("No draft cart found for this customer.")
-        return order
 
     @staticmethod
     def _get_order_coupons(order):
@@ -102,9 +91,8 @@ class PointsService(BaseService):
             raise ValidationError("sort_order must be asc or desc.")
         return page, limit, sort_order
 
-    def get_point_balance(self, user):
+    def get_customer_point_balance(self, user):
         """Get current customer's loyalty point balance."""
-        self._validate_customer(user)
         try:
             cards = self._get_model().search(self._card_domain(user))
         except KeyError as e:
@@ -133,9 +121,9 @@ class PointsService(BaseService):
         reward = self.env["loyalty.reward"].sudo().search(expression.OR(card_domains), limit=1, )
         return bool(reward)
 
-    def get_points(self, user, order_id):
+    def get_order_available_rewards(self, user):
         """Get points and rewards for the current order."""
-        order = self._get_draft_order(user, order_id)
+        order = self._get_sale_order(self._get_current_website().id, user)
         order._update_programs_and_rewards()
         return asdict(
             AvailableRewardsData(
@@ -150,20 +138,6 @@ class PointsService(BaseService):
                 order_summary=OrderSummaryData(**self._get_order_summary(order)),
             )
         )
-
-    def _get_draft_order(self, user, order_id):
-        """Find a draft order belonging to the customer."""
-        self._validate_customer(user)
-        website = self._get_current_website()
-        order = self.env["sale.order"].sudo().search([
-            ("id", "=", order_id),
-            ("partner_id", "=", user.partner_id.id),
-            ("website_id", "=", website.id),
-            ("state", "=", "draft"),
-        ], limit=1)
-        if not order:
-            raise ValidationError("Draft order not found.")
-        return order
 
     def _get_available_rewards(self, order):
         claimable = order._get_claimable_rewards()
@@ -232,9 +206,9 @@ class PointsService(BaseService):
             "total": order.amount_total,
         }
 
-    def use_points(self, user, reward_id):
-        self._validate_customer(user)
-        order = self._get_current_cart(user)
+    def apply_loyalty_reward(self, user, reward_id):
+        website = self._get_current_website()
+        order = self._get_sale_order(website.id, user)
         self._validate_cart_products(order)
         with self.env.cr.savepoint():
             order._update_programs_and_rewards()
@@ -276,9 +250,12 @@ class PointsService(BaseService):
             lambda line: line.reward_id == reward and line.coupon_id == coupon
         )
 
-    def remove_points(self, user, line_id):
-        self._validate_customer(user)
-        order = self._get_current_cart(user)
+    def remove_applied_reward_line(self, user, line_id):
+        website = self._get_current_website()
+        order = self._get_sale_order(website.id, user)
+
+        if not order:
+            raise ValidationError("No draft cart found for this customer.")
         line = self._get_removable_line(order, line_id)
         removed_line_id = line.id
         reward, coupon = line.reward_id, line.coupon_id
@@ -308,28 +285,41 @@ class PointsService(BaseService):
             raise ValidationError("Only draft orders can remove rewards.")
         return line
 
-    def get_points_history(self, user, page=1, limit=20, sort_by="date", sort_order="desc"):
-        self._validate_customer(user)
-        page, limit, sort_order = self._validate_history_options(page, limit, sort_by, sort_order)
-        cards = self.env["loyalty.card"].sudo().search(self._card_domain(user))
-        history = self.env["loyalty.history"].sudo()
-        domain = [
+    def get_customer_point_history(self, user, **kwargs):
+        """Get customer's paginated loyalty point history."""
+
+        cards = self.env["loyalty.card"].sudo().search(
+            self._card_domain(user)
+        )
+
+        pagination = PaginationService(env=self.env)
+        pagination.model_name = "loyalty.history"
+        pagination.fields = ["id"]
+        pagination.default_domain = [
             ("card_id.partner_id", "=", user.partner_id.id),
             ("card_id.program_id.program_type", "=", "loyalty"),
         ]
-        total = history.search_count(domain)
-        pages = (total + limit - 1) // limit
-        records = history.search(domain, limit=limit, offset=(page - 1) * limit,
-                                 order=f"create_date {sort_order}, id {sort_order}")
-        return asdict(PointHistoryData(
-            balance=sum(cards.mapped("points")),
-            items=[self._history_item(user, record) for record in records],
-            pagination=PointHistoryPaginationData(
-                page=page, limit=limit, total_items=total,
-                total_pages=pages, has_next=page < pages,
-            ),
-        ))
 
+        result = pagination.get_paginated_from_kwargs(kwargs)
+
+        records = self.env["loyalty.history"].sudo().browse(
+            [item["id"] for item in result["data"]]
+        )
+
+        return PointHistoryData(
+            balance=sum(cards.mapped("points")),
+            items=[
+                self._history_item(user, record)
+                for record in records
+            ],
+            pagination=PointHistoryPaginationData(
+                page=result["page"],
+                limit=result["size"],
+                total_items=result["total"],
+                total_pages=result["total_pages"],
+                has_next=result["has_next"],
+            ),
+        )
     def _history_item(self, user, history):
         date = fields.Datetime.context_timestamp(user, history.create_date) if history.create_date else None
         return PointHistoryItemData(
