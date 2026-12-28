@@ -4,9 +4,8 @@
 from typing import Any, Dict, List
 
 from odoo import fields
-
-from ..schemas.product_schema import ProductData, ProductResponse, ProductVariantData
 from .pagination_service import PaginationService
+from ..schemas.product_schema import ProductData, ProductResponse, ProductVariantData
 
 
 class ProductService(PaginationService):

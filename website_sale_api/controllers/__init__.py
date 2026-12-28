@@ -15,6 +15,7 @@ from . import (
     order,
     payment_method,
     portal,
+    points,#<-----------
     product,
     profile,
     promotion,
