@@ -135,23 +135,22 @@ class PointsController(BaseAPI):
     )
     @ApiKeyService.api_key_required()
     @JWTService.jwt_required()
-    def get_points_history(self):
+    def get_points_history(self, **kwargs):
         """Get customer's loyalty point history."""
 
         try:
             user = request.authenticated_user
-            params = request.httprequest.args
 
             result = PointsService().get_customer_point_history(
                 user=user,
-                **{
-                    "page": params.get("page", 1),
-                    "size": params.get("limit", 20),
-                    "sort": params.get("sort", "create_date desc"),
-                }
+                **kwargs
             )
 
             return self._success(result, wrap_in_data=True)
 
         except ValidationError as e:
             return self._error(message=str(e), code=400)
+
+        except Exception:
+            _logger.exception("Failed to get loyalty point history")
+            return self._error(message="Internal server error", code=500)

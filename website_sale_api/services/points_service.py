@@ -292,6 +292,18 @@ class PointsService(PaginationService):
             self._card_domain(user)
         )
 
+        sort_by = kwargs.pop("sort_by", "date")
+        sort_order = kwargs.pop("sort_order", "desc")
+        kwargs["size"] = kwargs.pop("limit", 20)
+
+        sort_field = {
+            "date": "create_date",
+            "id": "id",
+        }.get(sort_by, "create_date")
+
+        sort_order = sort_order if sort_order in ("asc", "desc") else "desc"
+        kwargs["sort"] = f"{sort_field} {sort_order}, id {sort_order}"
+
         pagination = PaginationService(env=self.env)
         pagination.model_name = "loyalty.history"
         pagination.fields = ["id"]
@@ -320,6 +332,7 @@ class PointsService(PaginationService):
                 has_next=result["has_next"],
             ),
         )
+
     def _history_item(self, user, history):
         date = fields.Datetime.context_timestamp(user, history.create_date) if history.create_date else None
         return PointHistoryItemData(
