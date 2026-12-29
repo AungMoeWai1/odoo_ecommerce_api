@@ -128,8 +128,21 @@ class PointsService(PaginationService):
         """Get points and rewards for the current order."""
         order = self._get_sale_order(self._get_current_website().id, user)
         order._update_programs_and_rewards()
+        cards = self.env["loyalty.card"].sudo().search(
+            self._card_domain(user)
+        )
+        total_points = sum(cards.mapped("points"))
+        applied_rewards = [
+            AppliedRewardData(**reward)
+            for reward in self._get_applied_rewards(order)
+        ]
+        points_used = sum(
+            reward.points_used for reward in applied_rewards
+        )
+        available_point = total_points - points_used
         return asdict(
             AvailableRewardsData(
+                available_point=available_point,
                 available_rewards=[
                     AvailableRewardData(**reward)
                     for reward in self._get_available_rewards(order)
