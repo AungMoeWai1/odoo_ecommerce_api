@@ -89,10 +89,12 @@ class OrderService(PaginationService):
             line_data = request.env["sale.order.line"].sudo().browse(line["id"])
             orderlines.append(
                 OrderLineData(
+                    id=line_data.id,
                     product_name=line_data.product_template_id.name,
                     quantity=line_data.product_uom_qty,
                     price=line_data.price_unit,
                     subtotal=line_data.price_subtotal,
+                    is_reward_line=line_data.is_reward_line,
                 )
             )
         return orderlines

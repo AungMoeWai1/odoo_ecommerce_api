@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from odoo import fields
 from odoo.exceptions import ValidationError
-from odoo.osv import expression
+from odoo.fields import Domain
 from ..schemas.point_schema import (
     PointBalanceData,
     AvailableRewardData,
@@ -118,7 +118,10 @@ class PointsService(PaginationService):
         ]
         if not card_domains:
             return False
-        reward = self.env["loyalty.reward"].sudo().search(expression.OR(card_domains), limit=1, )
+        reward = self.env["loyalty.reward"].sudo().search(
+            Domain.OR(card_domains),
+            limit=1,
+        )
         return bool(reward)
 
     def get_order_available_rewards(self, user):
