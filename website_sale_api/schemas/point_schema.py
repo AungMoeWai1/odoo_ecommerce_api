@@ -56,6 +56,7 @@ class OrderSummaryData:
 
 @dataclass
 class AvailableRewardsData:
+    available_point: float
     available_rewards: List[AvailableRewardData]
     applied_rewards: List[AppliedRewardData]
     order_summary: OrderSummaryData

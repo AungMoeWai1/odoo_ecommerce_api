@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from odoo import fields
 from odoo.exceptions import ValidationError
-from odoo.osv import expression
+from odoo.fields import Domain
 from ..schemas.point_schema import (
     PointBalanceData,
     AvailableRewardData,
@@ -118,15 +118,31 @@ class PointsService(PaginationService):
         ]
         if not card_domains:
             return False
-        reward = self.env["loyalty.reward"].sudo().search(expression.OR(card_domains), limit=1, )
+        reward = self.env["loyalty.reward"].sudo().search(
+            Domain.OR(card_domains),
+            limit=1,
+        )
         return bool(reward)
 
     def get_order_available_rewards(self, user):
         """Get points and rewards for the current order."""
         order = self._get_sale_order(self._get_current_website().id, user)
         order._update_programs_and_rewards()
+        cards = self.env["loyalty.card"].sudo().search(
+            self._card_domain(user)
+        )
+        total_points = sum(cards.mapped("points"))
+        applied_rewards = [
+            AppliedRewardData(**reward)
+            for reward in self._get_applied_rewards(order)
+        ]
+        points_used = sum(
+            reward.points_used for reward in applied_rewards
+        )
+        available_point = total_points - points_used
         return asdict(
             AvailableRewardsData(
+                available_point=available_point,
                 available_rewards=[
                     AvailableRewardData(**reward)
                     for reward in self._get_available_rewards(order)
@@ -292,6 +308,18 @@ class PointsService(PaginationService):
             self._card_domain(user)
         )
 
+        sort_by = kwargs.pop("sort_by", "date")
+        sort_order = kwargs.pop("sort_order", "desc")
+        kwargs["size"] = kwargs.pop("limit", 20)
+
+        sort_field = {
+            "date": "create_date",
+            "id": "id",
+        }.get(sort_by, "create_date")
+
+        sort_order = sort_order if sort_order in ("asc", "desc") else "desc"
+        kwargs["sort"] = f"{sort_field} {sort_order}, id {sort_order}"
+
         pagination = PaginationService(env=self.env)
         pagination.model_name = "loyalty.history"
         pagination.fields = ["id"]
@@ -320,6 +348,7 @@ class PointsService(PaginationService):
                 has_next=result["has_next"],
             ),
         )
+
     def _history_item(self, user, history):
         date = fields.Datetime.context_timestamp(user, history.create_date) if history.create_date else None
         return PointHistoryItemData(
